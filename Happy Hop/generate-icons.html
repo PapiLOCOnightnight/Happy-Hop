@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Generate Happy Hop Icons</title>
+    <style>
+        body { font-family: 'Comic Sans MS', cursive, sans-serif; text-align: center; padding: 40px; background: linear-gradient(#29B6F6, #80DEEA); min-height: 100vh; }
+        h1 { color: #222; margin-bottom: 20px; }
+        canvas { border: 2px solid #333; margin: 10px; border-radius: 20px; }
+        .instructions { background: rgba(255,255,255,0.9); padding: 20px; border-radius: 15px; max-width: 600px; margin: 20px auto; text-align: left; }
+        a { display: inline-block; margin: 10px; padding: 15px 30px; background: #FF69B4; color: white; text-decoration: none; border-radius: 30px; font-size: 18px; font-weight: bold; }
+        a:hover { background: #FF1493; }
+    </style>
+</head>
+<body>
+    <h1>Happy Hop Icon Generator</h1>
+    <p>Click the links below to download your app icons:</p>
+    <div>
+        <canvas id="c192" width="192" height="192"></canvas>
+        <canvas id="c512" width="512" height="512"></canvas>
+    </div>
+    <div>
+        <a id="dl192" download="icon-192.png">Download icon-192.png</a>
+        <a id="dl512" download="icon-512.png">Download icon-512.png</a>
+    </div>
+    <div class="instructions">
+        <h2>Instructions:</h2>
+        <ol>
+            <li>Click both download links above</li>
+            <li>Save <strong>icon-192.png</strong> and <strong>icon-512.png</strong> into your <strong>Happy Hop</strong> folder (same folder as the game HTML file)</li>
+            <li>Your PWA is ready to host!</li>
+        </ol>
+    </div>
+
+    <script>
+        function drawIcon(canvas) {
+            const ctx = canvas.getContext('2d');
+            const s = canvas.width;
+            const scale = s / 512;
+
+            // Background gradient
+            const grad = ctx.createLinearGradient(0, 0, 0, s);
+            grad.addColorStop(0, '#FF69B4');
+            grad.addColorStop(1, '#29B6F6');
+            ctx.fillStyle = grad;
+            ctx.beginPath();
+            ctx.roundRect(0, 0, s, s, s * 0.18);
+            ctx.fill();
+
+            // Green ground
+            ctx.fillStyle = '#90EE90';
+            ctx.fillRect(0, s * 0.72, s, s * 0.28);
+            ctx.fillStyle = '#7ECE7E';
+            ctx.beginPath();
+            ctx.ellipse(s * 0.3, s * 0.72, s * 0.35, s * 0.06, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(s * 0.75, s * 0.74, s * 0.28, s * 0.05, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Sun
+            ctx.fillStyle = '#FFEE58';
+            ctx.beginPath();
+            ctx.arc(s * 0.82, s * 0.15, s * 0.07, 0, Math.PI * 2);
+            ctx.fill();
+
+            const cx = s * 0.5, bunnyBottom = s * 0.72;
+
+            // Ears
+            ctx.fillStyle = '#FF69B4';
+            ctx.strokeStyle = '#2C3E50';
+            ctx.lineWidth = 3 * scale;
+            ctx.beginPath(); ctx.ellipse(cx - 28 * scale, bunnyBottom - 180 * scale, 22 * scale, 55 * scale, -0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(cx + 28 * scale, bunnyBottom - 180 * scale, 22 * scale, 55 * scale, 0.3, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            // Inner ears
+            ctx.fillStyle = '#FFB6C1';
+            ctx.beginPath(); ctx.ellipse(cx - 28 * scale, bunnyBottom - 178 * scale, 12 * scale, 35 * scale, -0.3, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.ellipse(cx + 28 * scale, bunnyBottom - 178 * scale, 12 * scale, 35 * scale, 0.3, 0, Math.PI * 2); ctx.fill();
+
+            // Body
+            ctx.fillStyle = '#FFB6C1';
+            ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 2.5 * scale;
+            ctx.beginPath(); ctx.ellipse(cx, bunnyBottom - 50 * scale, 50 * scale, 42 * scale, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            // Head
+            ctx.beginPath(); ctx.arc(cx, bunnyBottom - 100 * scale, 40 * scale, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            // Eyes
+            ctx.fillStyle = '#2C3E50';
+            ctx.beginPath(); ctx.arc(cx - 14 * scale, bunnyBottom - 105 * scale, 7 * scale, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(cx + 14 * scale, bunnyBottom - 105 * scale, 7 * scale, 0, Math.PI * 2); ctx.fill();
+            // Eye highlights
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.arc(cx - 16 * scale, bunnyBottom - 108 * scale, 2.5 * scale, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(cx + 12 * scale, bunnyBottom - 108 * scale, 2.5 * scale, 0, Math.PI * 2); ctx.fill();
+
+            // Smile
+            ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 2 * scale;
+            ctx.beginPath(); ctx.arc(cx, bunnyBottom - 88 * scale, 12 * scale, 0.3, Math.PI - 0.3); ctx.stroke();
+
+            // Feet
+            ctx.fillStyle = '#FF69B4';
+            ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 2 * scale;
+            ctx.beginPath(); ctx.ellipse(cx - 22 * scale, bunnyBottom - 8 * scale, 16 * scale, 10 * scale, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(cx + 22 * scale, bunnyBottom - 8 * scale, 16 * scale, 10 * scale, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+
+            // Easter egg beside bunny
+            const ex = cx + 70 * scale, ey = bunnyBottom - 30 * scale;
+            ctx.save();
+            ctx.translate(ex, ey);
+            ctx.rotate(0.2);
+            ctx.beginPath(); ctx.ellipse(0, 0, 18 * scale, 25 * scale, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#FFD93D'; ctx.fill();
+            ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 2 * scale; ctx.stroke();
+            ctx.clip();
+            // Stripes on egg
+            const colors = ['#FF6B6B', '#6BCB77', '#4D96FF', '#BA68C8'];
+            for (let i = 0; i < 5; i++) {
+                ctx.fillStyle = colors[i % colors.length];
+                ctx.fillRect(-20 * scale, -25 * scale + i * 10 * scale, 40 * scale, 10 * scale);
+            }
+            ctx.restore();
+
+            // Title text
+            ctx.fillStyle = '#fff';
+            ctx.strokeStyle = '#2C3E50';
+            ctx.lineWidth = 4 * scale;
+            ctx.font = `bold ${42 * scale}px Comic Sans MS, cursive`;
+            ctx.textAlign = 'center';
+            ctx.strokeText('Happy Hop!', cx, s * 0.92);
+            ctx.fillText('Happy Hop!', cx, s * 0.92);
+        }
+
+        const c192 = document.getElementById('c192');
+        const c512 = document.getElementById('c512');
+        drawIcon(c192);
+        drawIcon(c512);
+
+        document.getElementById('dl192').href = c192.toDataURL('image/png');
+        document.getElementById('dl512').href = c512.toDataURL('image/png');
+    </script>
+</body>
+</html>

@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Happy Hop">
+    <meta name="theme-color" content="#FF69B4">
+    <link rel="manifest" href="manifest.json">
+    <link rel="apple-touch-icon" href="icon-192.png">
+    <title>Happy Hop - 2026-A1</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            background: linear-gradient(#29B6F6, #80DEEA);
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+        .game-container { position: relative; text-align: center; width: 100%; max-width: 720px; padding: 10px; }
+        h1 { font-size: clamp(32px, 8vw, 52px); margin-bottom: 8px; text-shadow: 3px 3px 0 rgba(255,255,255,0.8); padding-top: 10px; }
+        #ui { font-size: clamp(24px, 6vw, 36px); font-weight: bold; margin-bottom: 10px; display: flex; justify-content: center; gap: 20px; }
+        canvas { border: 12px solid; border-radius: 25px; background: #fff; box-shadow: 0 15px 40px rgba(0,0,0,0.3); display: block; width: 100%; height: auto; max-width: 640px; margin: 0 auto; touch-action: none; image-rendering: crisp-edges; }
+        .screens { position: absolute; top:0; left:0; width:100%; height:100%; display:none; flex-direction:column; align-items:center; justify-content:center; background:rgba(255,255,255,0.93); z-index:100; text-align:center; }
+        button { padding:18px 40px; font-size:clamp(24px,6vw,32px); color:white; border:none; border-radius:50px; cursor:pointer; margin:12px; box-shadow:0 8px 0 #222; transition:all 0.1s; width:280px; max-width:90%; }
+        button:active { transform:translateY(6px); box-shadow:0 2px 0 #222; }
+        .profile-btn { display:flex; align-items:center; gap:12px; justify-content:center; }
+        #back-button {
+            position:absolute; top:15px; right:15px; width:52px; height:52px; background:#FF1493; color:white; font-size:32px;
+            border-radius:50%; border:none; cursor:pointer; box-shadow:0 4px 0 #222; display:flex; align-items:center; justify-content:center;
+            z-index:999; display:none;
+        }
+        #back-button:active { transform:translateY(3px); box-shadow:0 1px 0 #222; }
+        #powerup-screen { background: rgba(0,0,0,0.7) !important; z-index: 200; }
+        #powerup-screen h1 { color: #FFD700; text-shadow: 2px 2px 0 #000; }
+        .powerup-btn { display:flex; align-items:center; gap:14px; justify-content:center; font-size:clamp(20px,5vw,28px) !important; }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1 id="game-title">🐰 Happy Hop!</h1>
+        <button id="back-button" onclick="returnToStart()">←</button>
+        <div id="ui">Score: <span id="score">0</span> ⭐ <span id="high-score-display">High: 0</span></div>
+        <canvas id="canvas" width="640" height="420"></canvas>
+    </div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="screens" style="display:flex; background: linear-gradient(#29B6F6, #80DEEA);">
+        <h1 style="font-size: clamp(38px,9vw,58px); color:#222;">Choose Your Profile!</h1>
+        <p style="font-size: clamp(22px,5vw,26px); color:#333; margin:20px 0 10px;">Who wants to hop today?</p>
+        <button onclick="selectProfile('bayley')" class="profile-btn" style="background:#FF69B4;">🐰 Play as <strong>Bayley</strong></button>
+        <button onclick="selectProfile('jamison')" class="profile-btn" style="background:#4A9FFF;">🐰 Play as <strong>Jamison</strong></button>
+        <div style="margin-top:30px; font-size: clamp(18px,4vw,22px); color:#555;">Tap your name to start hopping!</div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="screens">
+        <h1 id="game-over-title" style="font-size: clamp(40px,9vw,55px);">Great Job! 🎉</h1>
+        <p id="final-score" style="font-size: clamp(28px,7vw,38px); margin:20px 0;"></p>
+        <button onclick="restartGame()" style="background:#FF69B4;">Hop Again!</button>
+    </div>
+
+    <!-- Power-Up Picker Screen -->
+    <div id="powerup-screen" class="screens">
+        <h1 style="font-size: clamp(34px,8vw,48px);">Choose a Power-Up!</h1>
+        <button id="powerup-choice-1" class="powerup-btn" onclick="choosePowerUp(0)"></button>
+        <button id="powerup-choice-2" class="powerup-btn" onclick="choosePowerUp(1)"></button>
+    </div>
+
+    <script>
+        // =============================================
+        // Version: 2026-A1
+        // Power-ups, advanced particles, fireworks
+        // =============================================
+
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const highScoreDisplay = document.getElementById('high-score-display');
+        const gameTitle = document.getElementById('game-title');
+        const backButton = document.getElementById('back-button');
+
+        let highScores = { bayley: parseInt(localStorage.getItem('highScore_bayley')) || 0, jamison: parseInt(localStorage.getItem('highScore_jamison')) || 0 };
+
+        const profiles = {
+            bayley: { name: "Bayley", bunnyBody: '#FFB6C1', bunnyEar: '#FF69B4', uiColor: '#FF1493', borderColor: '#FF69B4', normalTypes: ['⭐','❤️'], specialType: '🌟', specialPoints: 10, cheerOptions: ["Yay Bayley!","Awesome Bayley!","Great job Bayley!","Super Bayley!"], bgSky: '#FF69B4', bgHill: '#FF99CC' },
+            jamison: { name: "Jamison", bunnyBody: '#A1C4FF', bunnyEar: '#4A9FFF', uiColor: '#1E88E5', borderColor: '#4A9FFF', normalTypes: ['🐾','🐶'], specialType: '🚨', specialPoints: 10, cheerOptions: ["Yay Jamison!","Awesome Jamison!","Great job Jamison!","Super Jamison!"], bgSky: '#4A9FFF', bgHill: '#81D4FA' }
+        };
+
+        // Power-up definitions
+        const powerUpDefs = [
+            { type: 'magnet', name: 'Egg Magnet', icon: '🧲', duration: 8000, color: '#E91E63', description: 'Eggs fly to you!' },
+            { type: 'doublePoints', name: 'Double Points', icon: '✨2x', duration: 10000, color: '#FFD700', description: 'Score x2!' },
+            { type: 'giant', name: 'Giant Bunny', icon: '🐰💪', duration: 8000, color: '#9C27B0', description: 'Grow super big!' }
+        ];
+
+        let selectedProfile = null;
+        let bunny = { x: 140, y: 280, vy: 0, width: 60, height: 55 };
+        let gravity = 0.65;
+        let jumpPower = -19;
+        let score = 0;
+        let gameRunning = false;
+        let collectibles = [];
+        let celebrations = [];
+        let particles = [];
+        let fireworks = [];
+        let groundY = 320;
+        let frame = 0;
+        let collectibleCounter = 0;
+        let rainbowEndTime = 0;
+        let activePowerUps = [];
+        let wasAirborne = false;
+        let pendingPowerUpChoices = [];
+
+        // Audio
+        let audioContext;
+        function initAudio() { if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)(); if (audioContext.state === 'suspended') audioContext.resume(); }
+        function playTone(freq, duration, type = 'sine', volume = 0.3) {
+            if (!audioContext) return;
+            try {
+                const o = audioContext.createOscillator(); const g = audioContext.createGain();
+                o.type = type; o.frequency.setValueAtTime(freq, audioContext.currentTime); g.gain.value = volume;
+                o.connect(g); g.connect(audioContext.destination);
+                o.start(); g.gain.exponentialRampToValueAtTime(0.001, audioContext.currentTime + duration);
+                o.stop(audioContext.currentTime + duration + 0.1);
+            } catch(e){}
+        }
+        function playJumpSound() { initAudio(); playTone(650, 0.25); }
+        function playCollectSound(isSpecial) { initAudio(); playTone(isSpecial ? 1400 : 900, isSpecial ? 0.5 : 0.4); }
+        function playRainbowSound() { initAudio(); playTone(800, 1.2, 'triangle', 0.4); }
+        function playPowerUpSound() { initAudio(); playTone(523, 0.15); setTimeout(() => playTone(659, 0.15), 100); setTimeout(() => playTone(784, 0.15), 200); setTimeout(() => playTone(1047, 0.3), 300); }
+
+        // Persistent arcade music
+        let musicPlaying = false;
+        let musicGain = null;
+        function startMusic() {
+            if (musicPlaying) return;
+            initAudio();
+            musicPlaying = true;
+            musicGain = audioContext.createGain();
+            musicGain.gain.value = 0.12;
+            musicGain.connect(audioContext.destination);
+            const melody = [
+                392, 440, 494, 523, 587, 523, 494, 440,
+                392, 330, 349, 392, 440, 392, 349, 330,
+                523, 587, 659, 698, 659, 587, 523, 494,
+                440, 494, 523, 440, 392, 349, 330, 392
+            ];
+            const bass = [
+                196, 196, 220, 220, 262, 262, 247, 247,
+                196, 196, 175, 175, 220, 220, 196, 196,
+                262, 262, 294, 294, 330, 330, 294, 294,
+                220, 220, 262, 262, 196, 196, 175, 175
+            ];
+            const noteDur = 0.18;
+            const loopLen = melody.length * noteDur;
+            function scheduleLoop(startTime) {
+                for (let i = 0; i < melody.length; i++) {
+                    const t = startTime + i * noteDur;
+                    try {
+                        const o = audioContext.createOscillator(); const g = audioContext.createGain();
+                        o.type = 'square'; o.frequency.setValueAtTime(melody[i], t);
+                        g.gain.setValueAtTime(0.3, t); g.gain.exponentialRampToValueAtTime(0.001, t + noteDur * 0.9);
+                        o.connect(g); g.connect(musicGain); o.start(t); o.stop(t + noteDur);
+                    } catch(e){}
+                    try {
+                        const o2 = audioContext.createOscillator(); const g2 = audioContext.createGain();
+                        o2.type = 'triangle'; o2.frequency.setValueAtTime(bass[i], t);
+                        g2.gain.setValueAtTime(0.25, t); g2.gain.exponentialRampToValueAtTime(0.001, t + noteDur * 0.9);
+                        o2.connect(g2); g2.connect(musicGain); o2.start(t); o2.stop(t + noteDur);
+                    } catch(e){}
+                }
+            }
+            let nextStart = audioContext.currentTime;
+            function keepPlaying() {
+                if (!musicPlaying) return;
+                const now = audioContext.currentTime;
+                while (nextStart < now + 2) { scheduleLoop(nextStart); nextStart += loopLen; }
+                setTimeout(keepPlaying, 500);
+            }
+            keepPlaying();
+        }
+        function stopMusic() { musicPlaying = false; if (musicGain) { musicGain.gain.value = 0; musicGain = null; } }
+
+        // Egg palettes and styles
+        const eggPalettes = [
+            ['#FF6B6B','#FFD93D','#6BCB77','#4D96FF'],
+            ['#FF69B4','#BA68C8','#64B5F6','#FFD54F'],
+            ['#FF8A65','#A5D6A7','#CE93D8','#FFF176'],
+            ['#EF5350','#AB47BC','#42A5F5','#66BB6A'],
+            ['#F48FB1','#80CBC4','#FFE082','#B39DDB']
+        ];
+        const eggStyles = ['painted','striped','dotted'];
+
+        function createCollectible() {
+            if (!selectedProfile) return;
+            collectibleCounter++;
+            const isPowerUpEgg = collectibleCounter % 20 === 0;
+            const isSpecial = !isPowerUpEgg && collectibleCounter % 5 === 0;
+            const palette = eggPalettes[Math.floor(Math.random() * eggPalettes.length)];
+            const style = eggStyles[Math.floor(Math.random() * eggStyles.length)];
+            collectibles.push({
+                x: canvas.width + 50 + Math.random() * 80,
+                y: 60 + Math.random() * 140,
+                size: isPowerUpEgg ? 54 : (isSpecial ? 48 : 34),
+                vy: Math.random() * 0.9 - 0.45,
+                isSpecial: isSpecial,
+                isPowerUpEgg: isPowerUpEgg,
+                isEgg: true,
+                eggStyle: style,
+                eggColors: palette,
+                eggBase: palette[Math.floor(Math.random() * palette.length)]
+            });
+        }
+
+        // Particle creation with shape support
+        function createParticles(x, y, count, color, isConfetti = false, shape = 'square') {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random()-0.5) * (isConfetti ? 14 : 9),
+                    vy: (Math.random()-0.8) * (isConfetti ? 12 : 8),
+                    life: isConfetti ? 90 : 40,
+                    maxLife: isConfetti ? 90 : 40,
+                    color: color || `hsl(${Math.random()*360},100%,70%)`,
+                    size: isConfetti ? Math.random()*9+5 : Math.random()*6+3,
+                    rotation: isConfetti ? Math.random()*360 : 0,
+                    rotSpeed: isConfetti ? (Math.random()-0.5)*12 : 0,
+                    shape: shape
+                });
+            }
+        }
+
+        // Trail particles (smaller, directional)
+        function createTrailParticle(x, y, vx, vy, life, color, size, shape) {
+            particles.push({ x, y, vx, vy, life, maxLife: life, color, size, rotation: 0, rotSpeed: 0, shape });
+        }
+
+        // Power-up helpers
+        function hasPowerUp(type) { return activePowerUps.some(p => p.type === type); }
+        function getGiantScale() { return hasPowerUp('giant') ? 1.5 : 1.0; }
+        function getScoreMultiplier() { return hasPowerUp('doublePoints') ? 2 : 1; }
+
+        // Power-up picker
+        function showPowerUpPicker() {
+            // Pick 2 random power-ups
+            const shuffled = [...powerUpDefs].sort(() => Math.random() - 0.5);
+            pendingPowerUpChoices = [shuffled[0], shuffled[1]];
+            const btn1 = document.getElementById('powerup-choice-1');
+            const btn2 = document.getElementById('powerup-choice-2');
+            btn1.innerHTML = `${pendingPowerUpChoices[0].icon} <strong>${pendingPowerUpChoices[0].name}</strong>`;
+            btn1.style.background = pendingPowerUpChoices[0].color;
+            btn2.innerHTML = `${pendingPowerUpChoices[1].icon} <strong>${pendingPowerUpChoices[1].name}</strong>`;
+            btn2.style.background = pendingPowerUpChoices[1].color;
+            document.getElementById('powerup-screen').style.display = 'flex';
+            gameRunning = false;
+        }
+
+        function choosePowerUp(index) {
+            const chosen = pendingPowerUpChoices[index];
+            activePowerUps.push({ type: chosen.type, endTime: Date.now() + chosen.duration, name: chosen.name, icon: chosen.icon, color: chosen.color, duration: chosen.duration, startTime: Date.now() });
+            document.getElementById('powerup-screen').style.display = 'none';
+            gameRunning = true;
+            playPowerUpSound();
+            // Activation burst
+            createParticles(bunny.x + 30, bunny.y + 30, 30, chosen.color, false, 'circle');
+        }
+
+        // Fireworks
+        function launchFireworks(count) {
+            for (let i = 0; i < count; i++) {
+                fireworks.push({
+                    x: 80 + Math.random() * (canvas.width - 160),
+                    y: canvas.height + 10,
+                    vy: -(5 + Math.random() * 3),
+                    targetY: 40 + Math.random() * 100,
+                    exploded: false,
+                    trail: [],
+                    color: `hsl(${Math.random()*360},100%,65%)`,
+                    delay: i * 15
+                });
+            }
+        }
+
+        function updateFireworks() {
+            for (let i = fireworks.length - 1; i >= 0; i--) {
+                let fw = fireworks[i];
+                if (fw.delay > 0) { fw.delay--; continue; }
+                if (!fw.exploded) {
+                    fw.y += fw.vy;
+                    fw.trail.push({ x: fw.x, y: fw.y, life: 15 });
+                    // Clean old trail
+                    fw.trail = fw.trail.filter(t => { t.life--; return t.life > 0; });
+                    if (fw.y <= fw.targetY) {
+                        fw.exploded = true;
+                        // Explode into particles
+                        for (let j = 0; j < 25; j++) {
+                            const angle = (Math.PI * 2 / 25) * j;
+                            const speed = 3 + Math.random() * 2;
+                            createTrailParticle(fw.x, fw.y, Math.cos(angle) * speed, Math.sin(angle) * speed, 60, fw.color, 3 + Math.random() * 3, 'circle');
+                        }
+                        playTone(300 + Math.random() * 400, 0.4, 'sine', 0.15);
+                    }
+                } else {
+                    // Remove after explosion
+                    if (fw.trail.length === 0) fireworks.splice(i, 1);
+                    else fw.trail = fw.trail.filter(t => { t.life--; return t.life > 0; });
+                }
+            }
+        }
+
+        function drawFireworks() {
+            for (let fw of fireworks) {
+                if (fw.delay > 0) continue;
+                // Draw trail
+                for (let t of fw.trail) {
+                    ctx.save();
+                    ctx.globalAlpha = t.life / 15;
+                    ctx.fillStyle = fw.color;
+                    ctx.beginPath();
+                    ctx.arc(t.x, t.y, 3, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+                // Draw rocket head
+                if (!fw.exploded) {
+                    ctx.fillStyle = '#fff';
+                    ctx.beginPath();
+                    ctx.arc(fw.x, fw.y, 4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        // Drawing
+        function drawBackground() {
+            if (!selectedProfile) return;
+            ctx.fillStyle = selectedProfile.bgSky; ctx.fillRect(0,0,canvas.width,groundY);
+            ctx.fillStyle = '#FFEE58'; ctx.beginPath(); ctx.arc(520,90,35,0,Math.PI*2); ctx.fill();
+            ctx.fillStyle = selectedProfile.bgHill;
+            ctx.beginPath(); ctx.moveTo(0,groundY+20); ctx.quadraticCurveTo(200,240,400,groundY+30); ctx.lineTo(0,canvas.height); ctx.fill();
+            ctx.beginPath(); ctx.moveTo(300,groundY+10); ctx.quadraticCurveTo(500,230,640,groundY+40); ctx.lineTo(640,canvas.height); ctx.fill();
+            ctx.fillStyle = '#90EE90'; ctx.fillRect(0,groundY,canvas.width,canvas.height-groundY);
+        }
+
+        function drawBunny() {
+            if (!selectedProfile) return;
+            const scale = getGiantScale();
+            const isOnGround = bunny.y >= groundY - bunny.height * scale - 3;
+            const bob = Math.sin(frame / 6) * (isOnGround ? 3 : 1.5);
+            const runCycle = isOnGround ? Math.sin(frame / 2.2) * 10 : 0;
+            const lean = isOnGround ? Math.sin(frame / 3) * 4 : 0;
+            let state = isOnGround ? 'run' : (bunny.vy < 0 ? 'jumpUp' : 'fall');
+
+            ctx.save();
+            // Scale from bunny's feet for giant mode
+            if (scale !== 1) {
+                const footX = bunny.x + 30;
+                const footY = bunny.y + bunny.height;
+                ctx.translate(footX, footY);
+                ctx.scale(scale, scale);
+                ctx.translate(-footX, -footY);
+            }
+
+            // Magnet ring
+            if (hasPowerUp('magnet')) {
+                ctx.save();
+                const pulse = 0.6 + Math.sin(frame * 0.12) * 0.4;
+                ctx.globalAlpha = pulse * 0.3;
+                ctx.strokeStyle = '#E91E63';
+                ctx.lineWidth = 3;
+                const ringRadius = 45 + Math.sin(frame * 0.08) * 5;
+                ctx.beginPath();
+                ctx.arc(bunny.x + 33 + lean, bunny.y + 30 + bob, ringRadius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.arc(bunny.x + 33 + lean, bunny.y + 30 + bob, ringRadius + 8, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            // Double points gold glow
+            if (hasPowerUp('doublePoints')) {
+                ctx.save();
+                ctx.globalAlpha = 0.25 + Math.sin(frame * 0.1) * 0.15;
+                ctx.fillStyle = '#FFD700';
+                ctx.beginPath();
+                ctx.arc(bunny.x + 33 + lean, bunny.y + 30 + bob, 40, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // EARS
+            ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 1.5;
+            ctx.fillStyle = selectedProfile.bunnyEar;
+            ctx.beginPath(); ctx.ellipse(bunny.x + 20 + lean, bunny.y + 4 + bob, 13, 29, -0.75, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+            ctx.beginPath(); ctx.ellipse(bunny.x + 45 + lean, bunny.y + 3 + bob, 13, 29, 0.75, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+            // Body
+            ctx.fillStyle = selectedProfile.bunnyBody;
+            ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.ellipse(bunny.x + 32 + lean, bunny.y + 38 + bob, 26, 22, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+            // Head
+            ctx.beginPath(); ctx.arc(bunny.x + 33 + lean, bunny.y + 22 + bob, 20, 0, Math.PI*2); ctx.fill(); ctx.stroke();
+
+            // Eyes, smile, name
+            ctx.fillStyle = '#2C3E50';
+            ctx.beginPath(); ctx.arc(bunny.x + 26 + lean, bunny.y + 20 + bob, 4.5, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(bunny.x + 40 + lean, bunny.y + 20 + bob, 4.5, 0, Math.PI*2); ctx.fill();
+            ctx.fillStyle = '#fff';
+            ctx.beginPath(); ctx.arc(bunny.x + 24 + lean, bunny.y + 18 + bob, 1.5, 0, Math.PI*2); ctx.fill();
+            ctx.beginPath(); ctx.arc(bunny.x + 38 + lean, bunny.y + 18 + bob, 1.5, 0, Math.PI*2); ctx.fill();
+            ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 0.625;
+            ctx.beginPath(); ctx.arc(bunny.x + 33 + lean, bunny.y + 29 + bob, 7, 0.3, Math.PI - 0.3); ctx.stroke();
+            ctx.font = 'bold 14px Comic Sans MS';
+            ctx.fillStyle = '#2C3E50'; ctx.textAlign = 'center';
+            ctx.fillText(selectedProfile.name, bunny.x + 33 + lean, bunny.y + 48 + bob);
+
+            // Feet
+            if (state === 'run') {
+                ctx.fillStyle = selectedProfile.bunnyEar;
+                ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 0.75;
+                ctx.save(); ctx.translate(bunny.x + 18 + lean, bunny.y + 54 + bob); ctx.rotate(runCycle * 0.12); ctx.fillRect(-6, 0, 15, 9); ctx.strokeRect(-6, 0, 15, 9); ctx.restore();
+                ctx.save(); ctx.translate(bunny.x + 38 + lean, bunny.y + 54 + bob); ctx.rotate(-runCycle * 0.12); ctx.fillRect(-6, 0, 15, 9); ctx.strokeRect(-6, 0, 15, 9); ctx.restore();
+            } else if (state === 'jumpUp') {
+                ctx.fillStyle = selectedProfile.bunnyBody;
+                ctx.fillRect(bunny.x + 20, bunny.y + 48 + bob, 9, 8);
+                ctx.fillRect(bunny.x + 32, bunny.y + 48 + bob, 9, 8);
+            } else {
+                ctx.fillStyle = selectedProfile.bunnyBody;
+                ctx.fillRect(bunny.x + 16, bunny.y + 50 + bob, 8, 13);
+                ctx.fillRect(bunny.x + 36, bunny.y + 50 + bob, 8, 13);
+            }
+
+            ctx.restore(); // end giant scale
+        }
+
+        function drawEgg(x, y, size, c) {
+            const w = size * 0.5, h = size * 0.7;
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, w, h, 0, 0, Math.PI * 2);
+            ctx.fillStyle = c.eggBase;
+            ctx.fill();
+            ctx.strokeStyle = '#2C3E50'; ctx.lineWidth = 1.5;
+            ctx.stroke();
+            ctx.clip();
+
+            if (c.eggStyle === 'striped') {
+                const stripeCount = 5;
+                const stripeH = (h * 2) / stripeCount;
+                for (let i = 0; i < stripeCount; i++) {
+                    ctx.fillStyle = c.eggColors[i % c.eggColors.length];
+                    ctx.fillRect(-w, -h + i * stripeH, w * 2, stripeH);
+                }
+            } else if (c.eggStyle === 'dotted') {
+                for (let i = 0; i < 8; i++) {
+                    ctx.fillStyle = c.eggColors[i % c.eggColors.length];
+                    ctx.beginPath();
+                    const dx = (Math.random() - 0.5) * w * 1.4;
+                    const dy = (Math.random() - 0.5) * h * 1.4;
+                    ctx.arc(dx, dy, size * 0.09, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+            } else {
+                ctx.strokeStyle = c.eggColors[1]; ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                const steps = 8;
+                for (let i = 0; i <= steps; i++) {
+                    const px = -w + (w * 2 / steps) * i;
+                    const py = (i % 2 === 0 ? -3 : 3);
+                    i === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+                ctx.fillStyle = c.eggColors[2]; ctx.globalAlpha = 0.5;
+                ctx.fillRect(-w, -h, w * 2, h * 0.45);
+                ctx.fillStyle = c.eggColors[3];
+                ctx.fillRect(-w, h * 0.45, w * 2, h * 0.55);
+                ctx.globalAlpha = 1;
+            }
+            ctx.restore();
+
+            // Shine
+            ctx.save();
+            ctx.globalAlpha = 0.45;
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.ellipse(x - w * 0.3, y - h * 0.3, w * 0.22, h * 0.18, -0.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Sparkle on special eggs
+            if (c.isSpecial) {
+                ctx.save();
+                ctx.globalAlpha = 0.6 + Math.sin(frame * 0.15) * 0.4;
+                ctx.fillStyle = '#FFD700';
+                ctx.font = `${size * 0.4}px Arial`;
+                ctx.textAlign = 'center';
+                ctx.fillText('✨', x + w * 0.6, y - h * 0.5);
+                ctx.restore();
+            }
+        }
+
+        function drawPowerUpEgg(x, y, size, c) {
+            const w = size * 0.5, h = size * 0.7;
+            // Animated rainbow glow
+            ctx.save();
+            const glowHue = (frame * 4) % 360;
+            ctx.globalAlpha = 0.4 + Math.sin(frame * 0.1) * 0.2;
+            ctx.fillStyle = `hsl(${glowHue},100%,70%)`;
+            ctx.beginPath();
+            ctx.ellipse(x, y, w + 8, h + 8, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Egg body with cycling rainbow stripes
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.beginPath();
+            ctx.ellipse(0, 0, w, h, 0, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.strokeStyle = '#FFD700'; ctx.lineWidth = 2.5;
+            ctx.stroke();
+            ctx.clip();
+            // Rainbow horizontal stripes
+            const stripeCount = 6;
+            const stripeH = (h * 2) / stripeCount;
+            for (let i = 0; i < stripeCount; i++) {
+                ctx.fillStyle = `hsl(${(glowHue + i * 60) % 360},85%,60%)`;
+                ctx.fillRect(-w, -h + i * stripeH, w * 2, stripeH);
+            }
+            ctx.restore();
+
+            // Shine
+            ctx.save();
+            ctx.globalAlpha = 0.55;
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.ellipse(x - w * 0.3, y - h * 0.3, w * 0.25, h * 0.2, -0.4, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Floating sparkles around it
+            ctx.save();
+            ctx.font = `${size * 0.3}px Arial`;
+            ctx.textAlign = 'center';
+            for (let i = 0; i < 3; i++) {
+                const angle = (frame * 0.06) + (i * Math.PI * 2 / 3);
+                const sx = x + Math.cos(angle) * (w + 12);
+                const sy = y + Math.sin(angle) * (h + 6);
+                ctx.globalAlpha = 0.5 + Math.sin(frame * 0.2 + i) * 0.5;
+                ctx.fillText('⭐', sx, sy);
+            }
+            ctx.restore();
+        }
+
+        function drawCollectibles() {
+            if (!selectedProfile) return;
+            for (let c of collectibles) {
+                if (c.isPowerUpEgg) {
+                    drawPowerUpEgg(c.x, c.y, c.size, c);
+                } else {
+                    drawEgg(c.x, c.y, c.size, c);
+                }
+            }
+        }
+
+        function drawCelebrations() {
+            if (!selectedProfile) return;
+            ctx.font = 'bold 26px Comic Sans MS';
+            for (let i = celebrations.length - 1; i >= 0; i--) {
+                let c = celebrations[i];
+                ctx.globalAlpha = c.life / 50;
+                ctx.fillStyle = c.color || selectedProfile.uiColor;
+                ctx.textAlign = 'center';
+                ctx.fillText(c.text, c.x, c.y);
+                c.y -= 1.1; c.life--;
+                if (c.life <= 0) celebrations.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+        }
+
+        function drawParticles() {
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                ctx.save();
+                ctx.globalAlpha = p.life / (p.maxLife || 40);
+                ctx.translate(p.x, p.y);
+                if (p.rotation) ctx.rotate(p.rotation * Math.PI / 180);
+                ctx.fillStyle = p.color;
+
+                if (p.shape === 'circle') {
+                    ctx.beginPath();
+                    ctx.arc(0, 0, p.size / 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (p.shape === 'star') {
+                    drawStar(0, 0, p.size / 2);
+                } else {
+                    ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+                }
+                ctx.restore();
+
+                p.x += p.vx; p.y += p.vy; p.vy += 0.25; p.life--;
+                if (p.rotation !== undefined) p.rotation += p.rotSpeed;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function drawStar(cx, cy, r) {
+            ctx.beginPath();
+            for (let i = 0; i < 5; i++) {
+                const outerAngle = (Math.PI * 2 / 5) * i - Math.PI / 2;
+                const innerAngle = outerAngle + Math.PI / 5;
+                const ox = cx + Math.cos(outerAngle) * r;
+                const oy = cy + Math.sin(outerAngle) * r;
+                const ix = cx + Math.cos(innerAngle) * (r * 0.4);
+                const iy = cy + Math.sin(innerAngle) * (r * 0.4);
+                if (i === 0) ctx.moveTo(ox, oy);
+                else ctx.lineTo(ox, oy);
+                ctx.lineTo(ix, iy);
+            }
+            ctx.closePath();
+            ctx.fill();
+        }
+
+        // HUD for active power-ups
+        function drawPowerUpHUD() {
+            if (activePowerUps.length === 0) return;
+            const startX = 10;
+            let yOff = 10;
+            ctx.save();
+            for (let pu of activePowerUps) {
+                const elapsed = Date.now() - pu.startTime;
+                const remaining = Math.max(0, 1 - elapsed / pu.duration);
+                // Background pill
+                ctx.globalAlpha = 0.75;
+                ctx.fillStyle = '#000';
+                const pillW = 110;
+                const pillH = 22;
+                ctx.beginPath();
+                ctx.roundRect(startX, yOff, pillW, pillH, 8);
+                ctx.fill();
+                // Duration bar
+                ctx.fillStyle = pu.color;
+                ctx.globalAlpha = 0.9;
+                ctx.beginPath();
+                ctx.roundRect(startX + 2, yOff + 2, (pillW - 4) * remaining, pillH - 4, 6);
+                ctx.fill();
+                // Icon text
+                ctx.globalAlpha = 1;
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 13px Comic Sans MS';
+                ctx.textAlign = 'left';
+                ctx.fillText(pu.icon + ' ' + pu.name, startX + 6, yOff + 16);
+                yOff += 28;
+            }
+            ctx.restore();
+        }
+
+        function drawRainbowOverlay() {
+            if (Date.now() > rainbowEndTime) return;
+            const pulse = Math.sin((Date.now() - (rainbowEndTime - 10000)) / 70) * 0.4 + 0.5;
+            ctx.save();
+            ctx.globalAlpha = pulse;
+            const hue = (frame * 5) % 360;
+            ctx.fillStyle = `hsl(${hue},100%,65%)`;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.restore();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            drawBackground();
+            if (selectedProfile && gameRunning) {
+                drawBunny();
+                drawCollectibles();
+                drawCelebrations();
+                drawParticles();
+                drawFireworks();
+                drawPowerUpHUD();
+            }
+            drawRainbowOverlay();
+        }
+
+        function update() {
+            if (!gameRunning || !selectedProfile) return;
+            frame++;
+
+            // Expire power-ups
+            const now = Date.now();
+            activePowerUps = activePowerUps.filter(p => now < p.endTime);
+
+            const scale = getGiantScale();
+            const effectiveHeight = bunny.height * scale;
+
+            bunny.vy += gravity;
+            bunny.y += bunny.vy;
+            const isOnGround = bunny.y >= groundY - effectiveHeight;
+            if (isOnGround) { bunny.y = groundY - effectiveHeight; bunny.vy = 0; }
+
+            // Landing dust burst
+            if (wasAirborne && isOnGround) {
+                const footY = bunny.y + effectiveHeight;
+                for (let i = 0; i < 10; i++) {
+                    const dir = (i < 5) ? -1 : 1;
+                    createTrailParticle(
+                        bunny.x + 30 + dir * (5 + Math.random() * 15),
+                        footY - 2,
+                        dir * (1.5 + Math.random() * 2), -(0.5 + Math.random() * 1.5),
+                        18, '#C8B590', 3 + Math.random() * 3, 'circle'
+                    );
+                }
+                // Extra stompy dust for giant
+                if (scale > 1) {
+                    for (let i = 0; i < 8; i++) {
+                        const dir = (i < 4) ? -1 : 1;
+                        createTrailParticle(
+                            bunny.x + 30 + dir * (10 + Math.random() * 25),
+                            footY - 2,
+                            dir * (2 + Math.random() * 3), -(1 + Math.random() * 2),
+                            25, '#A0896A', 4 + Math.random() * 4, 'circle'
+                        );
+                    }
+                }
+            }
+            wasAirborne = !isOnGround;
+
+            // Running dust trail
+            if (isOnGround && frame % 3 === 0) {
+                const footY = bunny.y + effectiveHeight;
+                createTrailParticle(
+                    bunny.x + 10 + Math.random() * 10, footY - 2,
+                    -(0.5 + Math.random()), -(0.5 + Math.random() * 0.8),
+                    15, selectedProfile.bunnyEar + '88', 2 + Math.random() * 2, 'circle'
+                );
+            }
+
+            // Airborne sparkle trail
+            if (!isOnGround && frame % 2 === 0) {
+                const colors = ['#fff', selectedProfile.bunnyEar, '#FFD700'];
+                createTrailParticle(
+                    bunny.x + 15 + Math.random() * 30, bunny.y + 40 + Math.random() * 15,
+                    -(0.3 + Math.random() * 0.5), (Math.random() - 0.5) * 0.5,
+                    12, colors[Math.floor(Math.random() * colors.length)],
+                    2 + Math.random() * 2, 'star'
+                );
+            }
+
+            // Collectible movement + collection
+            const bx = bunny.x, by = bunny.y;
+            const hitW = 65 * scale, hitH = 60 * scale;
+            const hitXOff = -15 * scale, hitYOff = -20 * scale;
+
+            for (let i = collectibles.length - 1; i >= 0; i--) {
+                let c = collectibles[i];
+                c.x -= 3.5;
+                c.y += c.vy;
+
+                // Magnet pull
+                if (hasPowerUp('magnet') && !c.isPowerUpEgg) {
+                    const dx = (bx + 30) - c.x;
+                    const dy = (by + 30) - c.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    if (dist < 180 && dist > 5) {
+                        const pull = 4 / dist;
+                        c.x += dx * pull;
+                        c.y += dy * pull;
+                    }
+                }
+
+                // Collision check
+                if (c.x > bx + hitXOff && c.x < bx + hitW && c.y > by + hitYOff && c.y < by + hitH) {
+                    if (c.isPowerUpEgg) {
+                        playCollectSound(true);
+                        createParticles(c.x, c.y, 20, '#FFD700', false, 'star');
+                        collectibles.splice(i, 1);
+                        showPowerUpPicker();
+                        return;
+                    }
+                    const basePoints = c.isSpecial ? selectedProfile.specialPoints : 10;
+                    const points = basePoints * getScoreMultiplier();
+                    score += points; scoreEl.textContent = score;
+                    playCollectSound(c.isSpecial);
+                    const cheerText = getScoreMultiplier() > 1
+                        ? `${points} pts! (2x!)`
+                        : selectedProfile.cheerOptions[Math.floor(Math.random() * selectedProfile.cheerOptions.length)];
+                    celebrations.push({ x: c.x + 10, y: c.y - 40, life: 50, text: cheerText, color: getScoreMultiplier() > 1 ? '#FFD700' : null });
+                    createParticles(c.x, c.y, c.isSpecial ? 28 : 14, c.isSpecial ? '#FFD700' : '#FF69B4', false, 'circle');
+
+                    if (score % 500 === 0 && score > 0) {
+                        rainbowEndTime = Date.now() + 10000;
+                        playRainbowSound();
+                        launchFireworks(4);
+                    }
+                    collectibles.splice(i, 1);
+                    continue;
+                }
+                if (c.x < -60) collectibles.splice(i, 1);
+            }
+            if (frame % 25 === 0) createCollectible();
+
+            updateFireworks();
+
+            // Cap particles for performance
+            if (particles.length > 300) particles.splice(0, particles.length - 300);
+        }
+
+        function showYay(x, y) {
+            const cheer = selectedProfile.cheerOptions[Math.floor(Math.random() * selectedProfile.cheerOptions.length)];
+            celebrations.push({ x: x + 10, y: y - 40, life: 50, text: cheer });
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function jump() {
+            const scale = getGiantScale();
+            if (bunny.y >= groundY - bunny.height * scale - 5 && gameRunning) {
+                bunny.vy = jumpPower;
+                playJumpSound();
+            }
+        }
+
+        function selectProfile(key) {
+            selectedProfile = profiles[key];
+            gameTitle.style.color = selectedProfile.uiColor;
+            scoreEl.parentElement.style.color = selectedProfile.uiColor;
+            canvas.style.borderColor = selectedProfile.borderColor;
+            highScoreDisplay.textContent = `High: ${highScores[key]}`;
+            document.getElementById('start-screen').style.display = 'none';
+            backButton.style.display = 'flex';
+            startMusic();
+            startGame();
+        }
+
+        function startGame() {
+            bunny.y = groundY - bunny.height; bunny.vy = 0;
+            score = 0; scoreEl.textContent = '0';
+            collectibles = []; celebrations = []; particles = []; fireworks = [];
+            collectibleCounter = 0; frame = 0; rainbowEndTime = 0;
+            activePowerUps = []; wasAirborne = false; pendingPowerUpChoices = [];
+            gameRunning = true;
+            for (let i = 0; i < 12; i++) createCollectible();
+            draw();
+        }
+
+        function endGame() { gameRunning = false; backButton.style.display = 'none';
+            const key = selectedProfile.name.toLowerCase();
+            if (score > highScores[key]) { highScores[key] = score; localStorage.setItem('highScore_'+key, score); }
+            document.getElementById('game-over-title').textContent = `Great Job, ${selectedProfile.name}! 🎉`;
+            document.getElementById('final-score').innerHTML = `Final Score: ${score} ⭐<br>High Score: ${highScores[key]}`;
+            document.getElementById('game-over-screen').style.display = 'flex';
+        }
+
+        function restartGame() { stopMusic(); document.getElementById('game-over-screen').style.display = 'none'; document.getElementById('start-screen').style.display = 'flex'; selectedProfile = null; gameRunning = false; backButton.style.display = 'none'; activePowerUps = []; }
+        function returnToStart() { if (confirm("Return to profile selection? Current game will end.")) { stopMusic(); if (selectedProfile && score > highScores[selectedProfile.name.toLowerCase()]) { const key = selectedProfile.name.toLowerCase(); highScores[key] = score; localStorage.setItem('highScore_'+key, score); } gameRunning = false; backButton.style.display = 'none'; document.getElementById('start-screen').style.display = 'flex'; selectedProfile = null; activePowerUps = []; } }
+
+        document.addEventListener('keydown', e => { if ((e.code === 'Space' || e.code === 'ArrowUp') && gameRunning) { e.preventDefault(); jump(); } });
+        canvas.addEventListener('click', () => { if (gameRunning) jump(); });
+        canvas.addEventListener('touchstart', e => { e.preventDefault(); if (gameRunning) jump(); });
+
+        function resizeCanvas() {
+            const container = canvas.parentElement;
+            const maxW = Math.min(640, container.clientWidth - 20);
+            canvas.style.width = maxW + 'px';
+            canvas.style.height = (maxW * (420 / 640)) + 'px';
+        }
+
+        window.addEventListener('resize', resizeCanvas);
+
+        setInterval(() => { if (gameRunning && bunny.y > canvas.height + 100) endGame(); }, 500);
+
+        window.onload = () => {
+            resizeCanvas();
+            initAudio();
+            document.getElementById('start-screen').style.display = 'flex';
+            gameLoop();
+            // Register service worker for PWA / offline support
+            if ('serviceWorker' in navigator) {
+                navigator.serviceWorker.register('./sw.js').catch(() => {});
+            }
+        };
+    </script>
+</body>
+</html>
